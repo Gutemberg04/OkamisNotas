@@ -1,0 +1,18 @@
+[package]
+name = "okamis-notas"
+version = "0.1.0"
+edition = "2021"
+description = "Gerador de notas fiscais comerciais em PDF com interface gráfica em Rust"
+license = "MIT"
+
+[dependencies]
+eframe = "0.38.1"
+printpdf = { version = "0.14.0", default-features = false, features = ["png"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+chrono = { version = "0.4.46", features = ["serde"] }
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+rfd = "0.18.0"
+
+[profile.release]
+opt-level = 3

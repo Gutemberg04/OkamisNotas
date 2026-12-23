@@ -1,0 +1,4 @@
+/target
+*.pdf
+contador.json
+nota_*.json
