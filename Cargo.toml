@@ -2,17 +2,28 @@
 name = "okamis-notas"
 version = "0.1.0"
 edition = "2021"
-description = "Gerador de notas fiscais comerciais em PDF com interface gráfica em Rust"
+description = "Gerador de notas fiscais (PDF comercial e NF-e/NFC-e) com interface gráfica em Rust"
 license = "MIT"
 
 [dependencies]
-eframe = "0.38.1"
+eframe = { version = "0.38.1", default-features = false, features = ["glow", "default_fonts", "clipboard"] }
 printpdf = { version = "0.14.0", default-features = false, features = ["png"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 chrono = { version = "0.4.46", features = ["serde"] }
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 rfd = "0.18.0"
+qrcode = { version = "0.14", default-features = false }
+thiserror = "2"
+fiscal-core = "0.7.3"
+fiscal-crypto = "0.5.0"
+fiscal-sefaz = { version = "0.7.1", default-features = false }
+ureq = { version = "2.12", default-features = false, features = ["native-tls"] }
+native-tls = "0.2"
 
 [profile.release]
-opt-level = 3
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

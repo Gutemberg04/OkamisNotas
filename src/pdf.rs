@@ -174,13 +174,13 @@ pub fn gerar_pdf(nota: &NotaFiscal, logo_png: Option<&[u8]>) -> Result<PdfGerado
 // ---------------------------------------------------------------------------
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Fonte {
+pub(crate) enum Fonte {
     Normal,
     Negrito,
 }
 
 impl Fonte {
-    fn builtin(self) -> BuiltinFont {
+    pub(crate) fn builtin(self) -> BuiltinFont {
         match self {
             Fonte::Normal => BuiltinFont::Helvetica,
             Fonte::Negrito => BuiltinFont::HelveticaBold,
@@ -189,20 +189,20 @@ impl Fonte {
 }
 
 #[derive(Clone, Copy)]
-enum Alinhamento {
+pub(crate) enum Alinhamento {
     Esquerda,
     Centro,
     Direita,
 }
 
 /// Mede a largura do texto com as métricas das fontes Helvetica embutidas no PDF.
-struct Medidor {
+pub(crate) struct Medidor {
     normal: Option<ParsedFont>,
     negrito: Option<ParsedFont>,
 }
 
 impl Medidor {
-    fn novo() -> Self {
+    pub(crate) fn novo() -> Self {
         Self {
             normal: BuiltinFont::Helvetica.get_parsed_font(),
             negrito: BuiltinFont::HelveticaBold.get_parsed_font(),
@@ -230,7 +230,7 @@ impl Medidor {
         largura_em_unidades / unidades_por_em * tamanho_pt
     }
 
-    fn largura_mm(&self, texto: &str, fonte: Fonte, tamanho_pt: f32) -> f32 {
+    pub(crate) fn largura_mm(&self, texto: &str, fonte: Fonte, tamanho_pt: f32) -> f32 {
         self.largura_pt(texto, fonte, tamanho_pt) * MM_POR_PT
     }
 }
@@ -270,7 +270,7 @@ fn winansi_suportado(caractere: char) -> bool {
         )
 }
 
-fn sanitizar_texto(texto: &str) -> String {
+pub(crate) fn sanitizar_texto(texto: &str) -> String {
     let mut saida = String::with_capacity(texto.len());
     for caractere in texto.chars() {
         match caractere {
@@ -289,7 +289,7 @@ fn sanitizar_texto(texto: &str) -> String {
 
 /// Quebra o texto em linhas que cabem em `largura_mm`, respeitando palavras e
 /// cortando palavras gigantes caractere a caractere. Nunca retorna vazio.
-fn quebrar_texto(
+pub(crate) fn quebrar_texto(
     texto: &str,
     fonte: Fonte,
     tamanho_pt: f32,
@@ -366,7 +366,7 @@ fn quebrar_texto(
     linhas
 }
 
-fn cor_rgb(cor: Cor) -> Color {
+pub(crate) fn cor_rgb(cor: Cor) -> Color {
     Color::Rgb(Rgb::new(
         f32::from(cor.0) / 255.0,
         f32::from(cor.1) / 255.0,
@@ -399,7 +399,7 @@ fn poligono_retangular(x: f32, y_topo: f32, largura: f32, altura: f32) -> Polygo
     }
 }
 
-fn retangulo_preenchido(
+pub(crate) fn retangulo_preenchido(
     ops: &mut Vec<Op>,
     x: f32,
     y_topo: f32,
@@ -415,7 +415,7 @@ fn retangulo_preenchido(
     });
 }
 
-fn retangulo_contorno(
+pub(crate) fn retangulo_contorno(
     ops: &mut Vec<Op>,
     x: f32,
     y_topo: f32,
@@ -435,7 +435,7 @@ fn retangulo_contorno(
     ops.push(Op::DrawPolygon { polygon: poligono });
 }
 
-fn linha_horizontal(
+pub(crate) fn linha_horizontal(
     ops: &mut Vec<Op>,
     x1: f32,
     x2: f32,
@@ -468,7 +468,7 @@ fn linha_horizontal(
 }
 
 #[allow(clippy::too_many_arguments)]
-fn texto(
+pub(crate) fn texto(
     ops: &mut Vec<Op>,
     medidor: &Medidor,
     x: f32,
@@ -510,13 +510,16 @@ fn texto(
 // Logo
 // ---------------------------------------------------------------------------
 
-struct RecursoLogo {
-    id: XObjectId,
-    largura_px: f32,
-    altura_px: f32,
+pub(crate) struct RecursoLogo {
+    pub(crate) id: XObjectId,
+    pub(crate) largura_px: f32,
+    pub(crate) altura_px: f32,
 }
 
-fn preparar_logo(documento: &mut PdfDocument, logo_png: Option<&[u8]>) -> Option<RecursoLogo> {
+pub(crate) fn preparar_logo(
+    documento: &mut PdfDocument,
+    logo_png: Option<&[u8]>,
+) -> Option<RecursoLogo> {
     let bytes = logo_png?;
     let mut avisos = Vec::new();
     let imagem = RawImage::decode_from_bytes(bytes, &mut avisos).ok()?;
@@ -531,7 +534,7 @@ fn preparar_logo(documento: &mut PdfDocument, logo_png: Option<&[u8]>) -> Option
     })
 }
 
-fn desenhar_logo(
+pub(crate) fn desenhar_logo(
     ops: &mut Vec<Op>,
     medidor: &Medidor,
     logo: Option<&RecursoLogo>,
@@ -1567,6 +1570,7 @@ mod testes {
             },
             itens,
             aliquota_imposto: 10.0,
+            fiscal: crate::fiscal::ConfiguracaoFiscal::default(),
             codigo_barras_pagamento: String::new(),
         }
     }

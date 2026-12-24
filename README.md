@@ -1,109 +1,151 @@
 # Okamis Notas
 
-Aplicativo desktop em Rust para preencher e emitir **notas fiscais comerciais em PDF** (documento comercial, **sem validade fiscal**), com interface gráfica escura em preto e azul.
+Aplicativo desktop em Rust (egui/eframe, tema preto e azul) para:
 
-O PDF gerado tem aparência de nota fiscal, mas **não é uma NF-e**: não substitui a nota fiscal eletrônica e não tem validade tributária. O projeto não integra SEFAZ, certificado digital, assinatura XML nem banco de dados.
+- gerar **nota fiscal comercial em PDF** (documento auxiliar **sem validade fiscal**);
+- emitir **NF-e (modelo 55)** e **NFC-e (modelo 65)** de verdade na SEFAZ, com certificado digital A1, XML 4.00 assinado (XMLDSig), QR Code da NFC-e, protocolo de autorização e DANFE em PDF.
+
+> Importante: o PDF comercial não é NF-e. A emissão fiscal só acontece nos botões do painel **Emissão fiscal (SEFAZ)**, usando o certificado do emitente e os dados fiscais reais configurados. Por padrão o app opera em **HOMOLOGAÇÃO** (sem valor fiscal); **PRODUÇÃO** exige confirmação explícita na tela.
 
 ## Requisitos
 
 - Rust estável com Cargo (edição 2021; testado com `rustc`/`cargo` 1.100.1).
 - Windows, Linux ou macOS com ambiente gráfico.
+- Certificado digital A1 (`.pfx`/`.p12`) do emitente: e-CNPJ para emitente CNPJ ou e-CPF para emitente CPF.
+- Acesso HTTPS à SEFAZ da UF do emitente.
 - Na primeira compilação é necessário acesso à internet para baixar as dependências (ou cache local do Cargo).
 
-No Windows, se a compilação com a toolchain `*-pc-windows-gnu` reclamar de `dlltool`/`as`, instale o componente `rust-mingw` ou use a toolchain MSVC com o Visual Studio Build Tools:
+No Windows, se a compilação com a toolchain `*-pc-windows-gnu` reclamar de `dlltool`/`as`, instale o componente `rust-mingw` ou use a toolchain MSVC com o Visual Studio Build Tools. Para o ícone do `.exe`, o `build.rs` usa `windres` (GNU) ou `rc.exe` (MSVC); sem a ferramenta o build continua e avisa.
 
-```powershell
-rustup component add rust-mingw
-# ou
-rustup default stable-msvc
-```
-
-Para embutir o ícone no executável, o `build.rs` usa `windres` (toolchain GNU) ou `rc.exe` (toolchain MSVC com Windows SDK). Se a ferramenta não estiver disponível, o build continua e mostra apenas um aviso; o `.exe` é gerado sem o ícone personalizado.
-
-Na toolchain GNU, o `windres` não vem junto com o `rust-mingw`; instale o MinGW-w64/MSYS2 (no MSYS2, pacote `mingw-w64-x86_64-binutils`) e deixe o `windres.exe` no `PATH` para que o ícone seja embutido.
+O TLS mútuo usa `native-tls` (no Windows, Schannel) — não é necessário `gcc`/`ring` para compilar.
 
 ## Como rodar
 
-Execute os comandos na raiz do projeto (o `assets/logo.png` e os arquivos gerados usam o diretório atual como referência):
+Execute na raiz do projeto (`assets/logo.png` e os arquivos gerados usam o diretório atual):
 
 ```powershell
 cargo run
-```
-
-Build de produção:
-
-```powershell
-cargo build --release
+cargo test --offline
+cargo clippy --all-targets --offline -- -D warnings
+cargo build --release --offline
 .\target\release\okamis-notas.exe
-```
-
-Testes:
-
-```powershell
-cargo test
 ```
 
 ## Funcionalidades
 
+### Documento comercial (PDF sem validade fiscal)
+
 - Formulário com número (automático), série, data de emissão (`dd/mm/aaaa`) e alíquota do imposto (`%`).
-- Campo de pagamento por boleto: aceita a linha digitável (47 dígitos) ou o código de barras (44 dígitos), valida os dígitos verificadores, mostra uma prévia e imprime o código de barras no PDF.
-- Dados de emitente e destinatário: razão social, CNPJ e endereço.
-- Tabela de itens editável: descrição, quantidade, valor unitário e total da linha, com botões para adicionar e remover itens.
-- Rodapé fixo com subtotal, imposto e total sempre atualizados, além dos botões de ação e de uma faixa de status.
-- Valores digitados em pt-BR (`1.234,56`, `10,5`); também é aceito ponto decimal quando não há vírgula (`1234.56`).
-- Geração de PDF A4 em `nota_<numero>.pdf` no diretório atual, com numeração persistente.
-- Salvamento e carregamento da nota em JSON por caixas de diálogo nativas.
-- Validação dos campos antes de gerar o PDF, com mensagens de erro em português.
-- Logo apenas com o símbolo (sem o texto “OkamisBudget”), usada na interface, na janela, no PDF e no ícone do executável.
+- Campo de pagamento por boleto: aceita linha digitável (47 dígitos) ou código de barras (44 dígitos), valida os DVs, mostra prévia e imprime o código ITF no PDF.
+- Emitente/destinatário comerciais (razão social, CNPJ, endereço), tabela de itens editável e rodapé com totais.
+- Valores em pt-BR (`1.234,56`, `10,5`); também aceita ponto decimal sem vírgula.
+- PDF A4 em `nota_<numero>.pdf` no diretório atual, contador em `contador.json`.
+- Salvar/carregar rascunho em JSON, validação com mensagens em português e logo apenas com o símbolo.
 
-## Como usar
+### Emissão fiscal (SEFAZ)
 
-1. Preencha os dados da nota e, se quiser, a alíquota do imposto em pontos percentuais (por exemplo, `10` para 10%).
-2. Se a nota for paga por boleto, cole a linha digitável ou o código de barras no campo **Código de barras para pagamento (boleto)**.
-3. Preencha os dados do emitente e do destinatário.
-4. Preencha os itens; use **Adicionar item** e **Remover** conforme necessário.
-5. Clique em **Gerar PDF**. Se houver algum campo inválido, a faixa de status mostra o primeiro erro encontrado.
-6. Use **Salvar nota (JSON)** para guardar o rascunho e **Carregar nota** para reabri-lo depois.
-7. Use **Nova nota** para limpar o formulário e iniciar a próxima nota com o próximo número disponível.
+- **Modelos**: NF-e (55) e NFC-e (65), ambiente HOMOLOGAÇÃO (padrão) ou PRODUÇÃO (com confirmação explícita).
+- **Emitente tipado**: `Emitente::Cnpj` (CNPJ 14 dígitos, IE, CRT, série 000–889) ou `Emitente::Cpf` (CPF 11 dígitos, IE vinculada ao CPF, certificado e-CPF, série 920–969 em software próprio para NF-e; NT 2018.001 / NT 2023.002). A NFF (tpEmis=3, sem série reservada e com assinatura SVRS) não é suportada.
+- **Destinatário tipado**: CNPJ ou CPF (DVs validados), `<indIEDest>` 1/2/9, ou NFC-e sem documento (`<dest>` omitido) somente com opção explícita e se a UF permitir. CPF usa `indIEDest=9`. Nunca confunde `<dest>` com `<emit>`.
+- **Chave de acesso**: CPF do emitente preenchido com zeros à esquerda até 14 posições (ex.: `52998224725` → `00052998224725`).
+- **Certificado ↔ emitente**: e-CNPJ confere com CNPJ; e-CPF confere com CPF; validade do certificado é checada e avisos de vencimento próximo aparecem na tela.
+- **XML 4.00 + XMLDSig**: assinatura RSA-SHA1 com C14N do `<infNFe>` via `fiscal-crypto` (puro Rust, exigido pelo schema). SHA-256 não é usado (gera rejeição 225).
+- **Layout vigente**: por padrão **PL_010 (NT 2025.002 — IBS/CBS/IS/IBSCBSTot)**, com CST de IBS/CBS, cClassTrib e alíquotas; opção de desmarcar para PL_009 legado somente se a UF aceitar.
+- **Serviços SOAP 1.2 com TLS mútuo**: `nfeStatusServico`, `nfeAutorizacao` (lote síncrono de 1 nota, `indSinc=1`), `nfeRetAutorizacao` (recibo `nRec`), `nfeConsultaProtocolo` e `nfeInutilizacao`. URLs por UF/modelo/ambiente vêm de `fiscal-sefaz`.
+- **NFC-e**: QR Code versão 2 (padrão, com CSC) ou versão 3 (NT 2025.001, apenas online); contingência offline (`tpEmis=9`) com QR v2 e envio posterior pelo botão **Transmitir pendente**; rejeição 781 tratada como rejeição (não há denegação para NFC-e); DANFE NFC-e com QR Code.
+- **Respostas**: `cStat`, `xMotivo`, `nRec`, `nProt` e chave são exibidos; rejeições 126, 225, 401, 495, 560 e 781 têm explicação em português.
+- **Persistência**: XML assinado (`{chave}-nfe.xml`), protocolo (`{chave}-protNFe.xml`), XML autorizado (`{chave}-procNFe.xml`), inutilização (`{procInutNFe}`) e DANFE (`danfe_{chave}.pdf`) em `documentos_fiscais/`.
+- **DANFE** em PDF A4 com faixa preta/azul, logo, avisos (HOMOLOGAÇÃO/SEM VALOR FISCAL, contingência offline, não autorizado), chave de acesso, QR Code (NFC-e), emitente, destinatário, itens paginados, totais, protocolo e rodapé.
+- **Inutilização de faixa** (`nNFIni`–`nNFFin`) assinada com o certificado do emitente e persistida quando homologada.
 
-Gerar o PDF de uma nota já emitida sobrescreve `nota_<numero>.pdf`; a nota permanece na tela com o mesmo número até clicar em **Nova nota**.
+### Segurança
 
-### Número do documento
+- Certificado `.pfx/.p12` e senha **nunca** ficam no código ou no repositório.
+- A senha do certificado é digitada em campo mascarado e vale só para a sessão; também pode vir da variável de ambiente indicada (padrão `OKAMIS_CERT_SENHA`) ou de um arquivo `.env` local. Prioridade: campo da UI → variável de ambiente → `.env`.
+- O token CSC da NFC-e **não é gravado no JSON** da nota (precisa ser informado a cada sessão).
+- Nenhum certificado, chave privada ou senha é impresso em logs ou mensagens de erro.
+- `.gitignore` bloqueia `*.pfx`, `*.p12`, `*.key`, `.env`, `documentos_fiscais/`, `config_fiscal*` e `nota_*.json`.
 
-- O contador fica em `contador.json` (`{ "ultimo_numero": 1 }`), no diretório atual.
-- Sem o arquivo, a primeira nota é a de número `1`.
-- O contador só é gravado depois que o PDF é escrito com sucesso.
-- Se o contador estiver corrompido ou ilegível, o aplicativo avisa na faixa de status e reinicia a numeração em `1`.
-- Carregar um JSON com número maior eleva o próximo número em memória (o contador em disco só é atualizado ao gerar o PDF).
-- Na interface e no PDF o número aparece com quatro dígitos (`Nº 0001`); o arquivo continua sendo `nota_1.pdf`.
+Exemplo de `.env` local (não versionado):
 
-### Imposto e arredondamento
+```dotenv
+OKAMIS_CERT_SENHA=sua-senha-aqui
+```
 
-- `aliquota_imposto` é um percentual em pontos percentuais: `10.0` significa 10%.
-- `total da linha = arredondar(qtd × valor unitário, 2 casas)`
-- `subtotal = arredondar(soma dos totais das linhas, 2 casas)`
-- `imposto = arredondar(subtotal × alíquota / 100, 2 casas)`
-- `total = arredondar(subtotal + imposto, 2 casas)`
-- A interface arredonda quantidade para 3 casas, valor unitário e alíquota para 2 casas.
+## Emissão fiscal: passo a passo
 
-Assim, a soma dos totais exibidos nas linhas confere com o subtotal mostrado.
+1. Em **Emissão fiscal (SEFAZ)**, escolha ambiente e modelo. O app inicia em **Homologação**. Para **Produção**, é obrigatório marcar a confirmação explícita.
+2. Escolha **Pessoa jurídica (CNPJ)** ou **Pessoa física (CPF)** e preencha documento, razão social, IE, CRT/regime e endereço completo (UF, município com código IBGE e CEP).
+3. Escolha o destinatário: CNPJ, CPF ou Sem documento (só NFC-e, marcando a opção de permitir). Preencha IE/indICMS conforme o caso.
+4. Preencha os parâmetros fiscais: série, natureza da operação, CFOP, NCM, unidade, CSOSN/CST, alíquota de ICMS, CST de PIS/COFINS e forma de pagamento (`tPag`).
+5. Para NFC-e, informe CSC (id e token) e versão do QR (v2 padrão; v3 somente online). Para contingência offline, marque a opção e informe a justificativa (15–256 caracteres).
+6. Informe o caminho do certificado A1 e a senha (ou use env/`.env`).
+7. Clique em **Emitir / gerar XML**. Em contingência offline, o XML é gerado e salvo sem transmissão; use **Transmitir pendente** depois. Em homologação normal, o XML é assinado, salvo e enviado em lote síncrono.
+8. Consulte o resultado (`cStat`, `xMotivo`, `nRec`, `nProt`). Se o lote for assíncrono, use **Consultar recibo**; se necessário, **Consultar protocolo** pela chave; **Status SEFAZ** verifica `nfeStatusServico`.
+9. Clique em **Gerar DANFE** para gerar o PDF em `documentos_fiscais/` (com aviso de homologação e mensagem de não autorizado se ainda não houver protocolo válido) e em **Salvar XML...** para exportar o `nfeProc`.
+10. **Inutilizar faixa** envia a faixa de numeração informada com justificativa (15–255 caracteres).
 
-### Pagamento por boleto
+### Exemplos de `<emit>` e chave de acesso (homologação)
 
-- O campo **Código de barras para pagamento (boleto)** aceita:
-  - a **linha digitável** com 47 dígitos, com ou sem pontos e espaços;
-  - o **código de barras** com 44 dígitos.
-- Ao digitar, o aplicativo valida os dígitos verificadores módulo 10 dos três campos e o dígito verificador geral módulo 11 do boleto. Se o código estiver inválido, a interface mostra o erro em vermelho e o botão **Gerar PDF** fica bloqueado pela validação.
-- Quando o código é válido, a interface mostra o banco, o valor codificado no boleto (`valor aberto` quando é zero) e uma prévia do código de barras com a linha digitável formatada.
-- No PDF, o bloco **PAGAMENTO** aparece na última página, à esquerda dos totais, com o código de barras Interleaved 2 of 5 (ITF) de 44 dígitos (módulo de 0,22 mm, 13 mm de altura e zona de silêncio) e a linha digitável impressa logo abaixo.
-- O campo é opcional: se ficar vazio, o PDF não inclui o bloco de pagamento e continua mostrando o resumo com itens e quantidade total.
-- O aplicativo **não gera boletos nem se comunica com bancos**: ele valida e imprime o código informado. O valor codificado no boleto não é comparado com o total da nota.
-- Só há suporte a boletos bancários (44 ou 47 dígitos). Guias de arrecadação/convênio (48 dígitos) e PIX não são suportados.
-- Código de exemplo para teste: `00190.50095 40144.816069 06809.350314 3 37370000000100` (código de barras correspondente: `00193373700000001000500940144816060680935031`).
+Emitente CNPJ:
+
+```xml
+<emit>
+  <CNPJ>11222333000181</CNPJ>
+  <xNome>Okamis Comercio Ltda</xNome>
+  <enderEmit>...</enderEmit>
+  <IE>1234567890</IE>
+  <CRT>1</CRT>
+</emit>
+```
+
+Emitente CPF (série 920–969):
+
+```xml
+<emit>
+  <CPF>52998224725</CPF>
+  <xNome>Produtor Rural Exemplo</xNome>
+  <enderEmit>...</enderEmit>
+  <IE>9876543210</IE>
+  <CRT>3</CRT>
+</emit>
+```
+
+A chave de acesso (44 dígitos) usa o CPF alinhado à direita em 14 posições:
+`cUF(2) AAMM(4) 00052998224725(14) mod(2) serie(3) nNF(9) tpEmis(1) cNF(8) cDV(1)`.
+Para emitente CNPJ, as 14 posições trazem o CNPJ: `11222333000181`. Em homologação, `tpEmis=1` (normal) ou `9` (offline); `tpAmb=2`.
+
+### Exemplos de `<dest>`
+
+Destinatário CNPJ (contribuinte):
+
+```xml
+<dest>
+  <CNPJ>45997418000153</CNPJ>
+  <xNome>Empresa Destino Ltda</xNome>
+  <enderDest>...</enderDest>
+  <indIEDest>1</indIEDest>
+  <IE>1234567890</IE>
+  <email>destino@exemplo.com.br</email>
+</dest>
+```
+
+Destinatário CPF (sempre não contribuinte):
+
+```xml
+<dest>
+  <CPF>52998224725</CPF>
+  <xNome>Maria Exemplo</xNome>
+  <enderDest>...</enderDest>
+  <indIEDest>9</indIEDest>
+</dest>
+```
+
+Na NFC-e o `<enderDest>` é omitido; sem documento, o grupo `<dest>` não é gerado (apenas com `permitir_sem_documento` e se a UF aceitar).
 
 ## JSON da nota
 
-O JSON usa a data no formato ISO (`aaaa-mm-dd`) e os nomes de campo do modelo:
+O JSON continua com o formato comercial e ganhou o bloco opcional `fiscal` (sem senha, sem CSC token):
 
 ```json
 {
@@ -128,56 +170,61 @@ O JSON usa a data no formato ISO (`aaaa-mm-dd`) e os nomes de campo do modelo:
     }
   ],
   "aliquota_imposto": 10.0,
-  "codigo_barras_pagamento": "00190.50095 40144.816069 06809.350314 3 37370000000100"
+  "codigo_barras_pagamento": "00190.50095 40144.816069 06809.350314 3 37370000000100",
+  "fiscal": {
+    "modelo": "Nfe",
+    "ambiente": "Homologacao",
+    "serie": 1,
+    "usar_pl010": true
+  }
 }
 ```
 
-- O rascunho pode ser salvo mesmo incompleto; a validação só acontece em **Gerar PDF**.
-- O nome sugerido é `nota_<numero>.json`; se você omitir a extensão ao salvar, o aplicativo acrescenta `.json`.
-- Um JSON estruturalmente inválido é recusado com uma mensagem de erro.
-- O campo `codigo_barras_pagamento` é opcional: JSONs antigos sem esse campo continuam sendo carregados, com o campo vazio.
+Campos ausentes em JSONs antigos são preenchidos com os padrões (`#[serde(default)]`). O nome sugerido é `nota_<numero>.json`.
 
-## PDF gerado
+## Relatório de otimização
 
-- Papel A4, margens de 15 mm, fontes Helvetica padrão.
-- Cabeçalho preto com faixa azul, logo, título, série, data e número.
-- Cartões de emitente e destinatário.
-- Tabela de itens com descrições quebradas em várias linhas; com muitos itens, o documento continua nas páginas seguintes com cabeçalho de continuação e repete o rodapé.
-- Na última página: bloco de totais e, à esquerda, o bloco de pagamento com código de barras e linha digitável (quando há boleto informado) ou o resumo com itens e quantidade total.
-- Rodapé em todas as páginas com `Documento sem validade fiscal`, número/série e `Página X de Y`.
-- A logo é lida de `assets/logo.png` a cada geração e embutida sem perdas (Flate). Se estiver ausente ou inválida, o PDF usa uma identificação azul de reserva com `OK` e o status avisa.
+Medição em release no Windows, mesma máquina:
 
-## Logo e ícone do executável
+| Métrica | Antes (baseline) | Depois |
+|---|---:|---:|
+| `target/release/okamis-notas.exe` | 45.715.350 bytes (45,72 MB / 43,60 MiB) | 6.392.832 bytes (6,39 MB / 6,10 MiB) |
+| Crates únicos em `cargo tree` | 235 | 237 (49 removidos, 51 adicionados pela stack fiscal/glow) |
+| Testes | 35 | 72 |
 
-- **`assets/logo.png`** é a fonte da logo: tem 600 × 600 px, fundo escuro e apenas o símbolo amarelo, sem o nome “OkamisBudget”. É usada na interface, no ícone da janela e no PDF.
-- **`assets/logo.ico`** contém o mesmo símbolo em 16, 24, 32, 48, 64, 128 e 256 px. O `build.rs` embute esse ícone (e informações de versão) no `.exe` durante a compilação.
-- Para trocar a logo:
-  1. Substitua `assets/logo.png` por outro PNG (prefira fundo escuro ou transparente e pelo menos 300 px no maior lado).
-  2. Gere novamente o ícone do executável (opcional se você não se importa com o ícone antigo no Explorer):
+- **Redução do binário**: ~39,32 MB (-86%), mesmo com toda a stack fiscal nova, graças a `[profile.release]` (`opt-level = "z"`, `lto = true`, `codegen-units = 1`, `panic = "abort"`, `strip = true`), `eframe` sem `wgpu` (apenas `glow`, `default_fonts`, `clipboard`), `printpdf` só com `png`, `qrcode` sem `image` e remoção de dependências não usadas (ex.: `anyhow`).
+- **Crates removidos do baseline**: 49 (pilha `wgpu`/`naga`/`vello`, `webbrowser`, `sys-locale`, `unicode-width` etc., substituída por `glow`/`glutin`).
+- **Crates adicionados**: 51, quase todos da stack fiscal (`fiscal-core`, `fiscal-crypto`, `fiscal-sefaz`, `ureq`, `native-tls`, `schannel`, `qrcode`, criptografia PKCS#12/RSA/XML).
+- **Comandos**: `cargo tree --offline` e `cargo tree --offline -e features` foram gerados (listas completas em cache local). `cargo bloat --release` não está instalado neste ambiente (`no such command: bloat`), portanto não foi executado; pode ser instalado com `cargo install cargo-bloat` e rodado com `cargo bloat --release --crates`.
+- **Qualidade**: `cargo clippy --all-targets --offline -- -D warnings` sem avisos e `cargo test --offline` com 72 testes passando.
 
-     ```powershell
-     powershell -ExecutionPolicy Bypass -File .\scripts\gerar_icone.ps1
-     ```
+### Alternativas leves avaliadas
 
-  3. Reinicie o aplicativo para atualizar interface, janela e PDF. Para atualizar o ícone gravado no `.exe`, rode `cargo build` (ou `cargo build --release`) novamente.
-- Detalhes de exibição: na interface a logo fica centralizada no topo com altura de 78 px (largura limitada a 140 px); no PDF é ajustada proporcionalmente dentro de uma área de 33 mm no cabeçalho principal e 13 mm no cabeçalho de continuação.
-- Se `assets/logo.png` não existir, a interface mostra um bloco azul com “OK” e a mensagem `Logo não encontrada em assets/logo.png • usando a identificação padrão`, e o PDF usa a identificação de reserva. Sem `assets/logo.ico` (ou sem `windres`/`rc.exe`), o build avisa e gera o executável sem o ícone personalizado.
+- **PDF**: `printpdf 0.14` com apenas `png` foi mantido (já leve, puro Rust, sem dependência de sistema). Alternativas como `lopdf` puro exigiriam reimplementar layout/fontes; `wkhtmltopdf`/`chromium` aumentariam muito o tamanho e exigiriam binário externo.
+- **HTTP/TLS**: `ureq 2.12` (`native-tls`) em vez de `reqwest`/`rustls` — evita `ring`/`gcc` no Windows e reduz binário; `reqwest` traria Tokio/hyper. O custo é manter o envelope SOAP 1.2 e o mTLS em `src/sefaz.rs`.
+- **UI**: `eframe` com `glow` (e não `wgpu`) reduz dezenas de crates e ~vários MB; a aparência é a mesma.
+- **XMLDSig**: `fiscal-crypto` em Rust puro foi escolhido em vez de `xmlsec`/`openssl` (bibliotecas nativas, build complexo e risco de C14N divergente). A assinatura usa RSA-SHA1 + C14N 1.0 do `<infNFe>`, exigidos pelo schema.
 
 ## Estrutura do projeto
 
 ```text
 OkamisNyF/
 ├── assets/
-│   ├── logo.png          # logo usada na GUI, no ícone da janela e no PDF
+│   ├── logo.png          # logo usada na GUI, no ícone da janela e nos PDFs
 │   └── logo.ico          # ícone do executável gerado a partir da logo.png
 ├── scripts/
 │   └── gerar_icone.ps1   # recria o logo.ico a partir do logo.png
 ├── src/
 │   ├── main.rs           # inicialização do eframe e ícone da janela
-│   ├── app.rs            # interface egui, ações e persistência pela GUI
+│   ├── app.rs            # interface egui, painel fiscal, ações e persistência
 │   ├── boleto.rs         # leitura/validação do boleto e codificação ITF
 │   ├── model.rs          # estruturas, cálculos, validação, JSON e contador
-│   ├── pdf.rs            # geração e layout do PDF com printpdf
+│   ├── pdf.rs            # geração e layout do PDF comercial
+│   ├── danfe.rs          # DANFE NF-e/NFC-e em PDF com QR Code
+│   ├── documento.rs      # emitente/destinatário tipados, CPF/CNPJ, série, UF/IBGE
+│   ├── certificado.rs    # PKCS#12, senha (UI/env/.env), assinatura e vínculo
+│   ├── fiscal.rs         # configuração fiscal, XML 4.00, assinatura, QR, persistência
+│   ├── sefaz.rs          # SOAP 1.2 + mTLS, serviços SEFAZ e inutilização
 │   └── theme.rs          # paleta preta/azul, estilos e botões
 ├── build.rs              # embute ícone e versão no executável do Windows
 ├── Cargo.toml
@@ -188,31 +235,54 @@ OkamisNyF/
 
 ## Dependências principais
 
-- `eframe` / `egui` 0.38.1 — interface gráfica.
-- `printpdf` 0.14.0 (feature `png`) — geração do PDF.
-- `image` 0.25.10 (feature `png`) — leitura da logo.
-- `serde` / `serde_json` — persistência em JSON.
-- `chrono` 0.4.46 — datas.
-- `rfd` 0.18.0 — diálogos nativos de abrir e salvar.
-- O `build.rs` não usa crates extras: chama `windres` ou `rc.exe` diretamente.
+- `eframe` 0.38.1 (sem defaults; `glow`, `default_fonts`, `clipboard`) — interface.
+- `printpdf` 0.14.0 (sem defaults; `png`) — PDF comercial e DANFE.
+- `image` 0.25.10 (`png`) — leitura da logo.
+- `qrcode` 0.14 (sem defaults) — QR Code desenhado em vetor no DANFE.
+- `serde`/`serde_json`/`chrono`/`rfd` — JSON, datas e diálogos.
+- `fiscal-core` 0.7.3, `fiscal-crypto` 0.5.0, `fiscal-sefaz` 0.7.1 (sem defaults) — XML, assinatura e URLs/serviços SEFAZ.
+- `ureq` 2.12 (`native-tls`) e `native-tls` 0.2 — HTTPS com TLS mútuo (Schannel no Windows).
+- `thiserror` 2 — erros tipados.
+- `build.rs` não usa crates extras.
 
 ## Testes
 
-`cargo test` cobre 35 casos, entre eles:
+`cargo test --offline` cobre 72 casos, entre eles:
 
-- cálculo de subtotal, imposto e total, incluindo arredondamento e alíquota zero;
-- validação de campos obrigatórios, itens, alíquota e código de pagamento;
-- ida e volta de JSON, JSON antigo sem o campo de pagamento e persistência do contador;
-- formatação e leitura de moeda, quantidade, percentual e data em pt-BR;
-- conversão entre linha digitável e código de barras do boleto, dígitos verificadores módulo 10/11 e rejeição de códigos inválidos;
-- codificação Interleaved 2 of 5 (ITF), incluindo o total de 405 módulos de um boleto;
-- geração de PDF de uma e de várias páginas, com e sem código de barras;
-- logo PNG embutida, logo inválida e fallback;
-- sanitização de caracteres e quebra de texto.
+- cálculos, validações, JSON, contador, boleto ITF e PDF comercial;
+- validação de CPF/CNPJ (DVs), série por tipo de emitente (CNPJ 000–889, CPF 920–969) e endereço/UF/IBGE;
+- emitente CNPJ/CPF nos 4 casos (55/65) em homologação, incluindo `<emit>`, `<dest>` CPF/CNPJ e chave com CPF preenchido com zeros;
+- layout PL_010 (IBS/CBS) vs PL_009, validações de CSC, QR v2/v3 online e rejeição de v3 offline;
+- contingência offline (`tpEmis=9`) e QR v2;
+- explicações de cStat 126, 225, 401, 495, 560 e 781, denegação e autorização;
+- persistência de XML assinado, `nfeProc`, protocolo e `ProcInutNFe`;
+- envelopes SOAP, SOAPAction, endpoints por UF/modelo e parsing de respostas/erros;
+- conferência e-CNPJ/e-CPF, certificado expirado/futuro, senha via UI/ambiente/`.env`;
+- geração de DANFE NF-e/NFC-e com QR Code e paginação.
 
 ## Limitações
 
-- Documento comercial sem validade fiscal; não é NF-e.
-- Sem integração com SEFAZ, certificado digital, assinatura XML ou banco de dados.
-- O código de pagamento é apenas validado e impresso; o aplicativo não gera boletos, não registra pagamentos e não confere se o valor do boleto é igual ao total da nota.
-- O layout do PDF usa as fontes padrão Helvetica (WinAnsi); caracteres fora dessa codificação, como emojis, são substituídos por `?` no PDF. Na interface eles continuam sendo exibidos normalmente.
+- O PDF comercial não tem validade fiscal; o XML autorizado (`nfeProc`) é o documento fiscal.
+- Não há emissão de NFF (Nota Fiscal Fácil / `tpEmis=3`); emitente CPF usa o fluxo próprio com série 920–969.
+- Não há suporte a eventos de cancelamento/CC-e, distribuição DF-e, reforma com grupos de IS/alíquota específica além dos campos PL_010 coletados, nem CST/CSOSN com substituição tributária (10/30/70, 201/202/203).
+- O emissor não calcula automaticamente alíquotas por UF/produto; o usuário informa os valores reais (ver checklist abaixo).
+- O layout do PDF usa fontes padrão Helvetica (WinAnsi); caracteres fora dessa codificação são substituídos por `?` no PDF.
+- O código de pagamento do boleto é apenas validado e impresso; o app não gera boletos nem consulta bancos.
+
+## Checklist de dados reais pendentes
+
+Antes de emitir em **PRODUÇÃO**, confira com o contador/SEFAZ da UF:
+
+- [ ] Certificado A1 válido do emitente: e-CNPJ para CNPJ ou e-CPF para CPF, com senha sob variável de ambiente/`.env`.
+- [ ] Inscrição Estadual (IE) do emitente e do destinatário (quando contribuinte) e CRT/regime corretos.
+- [ ] Série autorizada (CNPJ 000–889; CPF 920–969) e numeração inicial sem buracos.
+- [ ] Código IBGE do município, CEP, UF e endereço completos do emitente/destinatário.
+- [ ] Natureza da operação, CFOP conforme a operação (interna/interestadual, consumidor final, contribuinte).
+- [ ] NCM real de cada produto e unidade comercial.
+- [ ] CST/CSOSN de ICMS conforme o regime (Simples: 101/102/103/300/400/500/900; Normal: 00/20/40/41/50/60/90) e alíquota de ICMS da UF.
+- [ ] CST de PIS/COFINS e alíquotas aplicáveis ao regime (monofásico, alíquota zero etc.).
+- [ ] Layout PL_010 (IBS/CBS): CST de IBS/CBS, cClassTrib e alíquotas IBS UF/Município/CBS conforme a UF e o cronograma vigente. Só desmarque PL_010 se a UF aceitar o PL_009.
+- [ ] CSC (id e token) da NFC-e obtido no portal da SEFAZ da UF; token não é salvo no JSON.
+- [ ] Forma de pagamento (`tPag`) e demais dados de pagamento reais.
+- [ ] URL/ambiente da SEFAZ da UF (homologação x produção) e liberação de rede/firewall para HTTPS mútuo.
+- [ ] Testes prévios em homologação da UF e validação do XML contra o XSD vigente antes de produção.

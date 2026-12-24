@@ -2,3 +2,9 @@
 *.pdf
 contador.json
 nota_*.json
+*.pfx
+*.p12
+*.key
+.env
+documentos_fiscais/
+config_fiscal*

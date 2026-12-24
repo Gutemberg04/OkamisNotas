@@ -62,6 +62,10 @@ pub struct NotaFiscal {
     pub itens: Vec<Item>,
     /// Percentual em pontos percentuais (ex.: `10.0` = 10%).
     pub aliquota_imposto: f64,
+    /// Configuração fiscal (emitente/destinatário, ambiente, certificado,
+    /// série, tributos). Persistida sem senha nem segredos.
+    #[serde(default)]
+    pub fiscal: crate::fiscal::ConfiguracaoFiscal,
     /// Código de barras do boleto (44 dígitos) ou linha digitável (47 dígitos).
     /// Opcional: quando vazio, o PDF não inclui o bloco de pagamento.
     #[serde(default)]
@@ -79,6 +83,7 @@ impl NotaFiscal {
             destinatario: Empresa::default(),
             itens: vec![Item::novo()],
             aliquota_imposto: 0.0,
+            fiscal: crate::fiscal::ConfiguracaoFiscal::default(),
             codigo_barras_pagamento: String::new(),
         }
     }
@@ -357,6 +362,7 @@ mod testes {
                 },
             ],
             aliquota_imposto: 10.0,
+            fiscal: crate::fiscal::ConfiguracaoFiscal::default(),
             codigo_barras_pagamento: String::new(),
         }
     }

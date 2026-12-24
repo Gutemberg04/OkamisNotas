@@ -1,7 +1,12 @@
 mod app;
 mod boleto;
+mod certificado;
+mod danfe;
+mod documento;
+mod fiscal;
 mod model;
 mod pdf;
+mod sefaz;
 mod theme;
 
 use std::sync::Arc;
